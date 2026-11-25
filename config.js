@@ -1,3 +1,2 @@
-/* Owner settings. Paste your Google sign-in ID here to turn on "Sync between devices" for everyone.
-   It is not a secret. Steps are in HOW_TO_GOOGLE_SYNC.txt. Leave empty to skip. */
-window.BR_GOOGLE_CLIENT_ID = '';
+/* Google sign-in ID for Google sync. Paste the Client ID between the quotes (see HOW_TO_GOOGLE_SYNC.txt). It is not a secret. */
+window.BR_GOOGLE_CLIENT_ID='';
