@@ -979,13 +979,14 @@ const S = {
   checking:null, batch:null, genBusy:null
 };
 let docs=[], cards=[], SAMPLE=null, ctl=null;
-try{ const p=JSON.parse(localStorage.getItem('br-prefs')||'{}'); S.wifiOnly=p.wifiOnly??true; S.manualWifi=!!p.manualWifi; S.shuffleC=p.shuffleC??true; S.swipe=p.swipe??true; S.fmOn=p.fmOn??true; S.relOpen=!!p.rel; if([0,10,20,40,80].includes(p.newPer)) S.newPer=p.newPer; if([0,10,20,30,50,100].includes(p.goal)) S.goal=p.goal; S.repFirst=p.repFirst??true; S.theme=['auto','light','dark','black'].includes(p.theme)?p.theme:'auto'; S.haptic=p.haptic??true; S.vOn=p.vOn===true; S.cdOn=p.cdOn===true; S.vLang=['en','tl','both'].includes(p.vLang)?p.vLang:'en'; S.cdDate=/^\d{4}-\d{2}-\d{2}$/.test(p.cdDate||'')?p.cdDate:'2027-04-26'; S.cdDays=[1,2,3,4,5].includes(p.cdDays)?p.cdDays:2; S.vFold=/^\d{4}-\d{2}-\d{2}$/.test(p.vFold||'')?p.vFold:''; }catch(e){}
+try{ const p=JSON.parse(localStorage.getItem('br-prefs')||'{}'); S.wifiOnly=p.wifiOnly??true; S.manualWifi=!!p.manualWifi; S.shuffleC=p.shuffleC??true; S.swipe=p.swipe??true; S.fmOn=p.fmOn??true; S.relOpen=!!p.rel; if([0,10,20,40,80].includes(p.newPer)) S.newPer=p.newPer; if([0,10,20,30,50,100].includes(p.goal)) S.goal=p.goal; S.repFirst=p.repFirst??true; S.theme=['auto','light','dark','black'].includes(p.theme)?p.theme:'auto'; S.haptic=p.haptic??true; S.repKeep=p.repKeep==='first'?'first':'latest'; S.vOn=p.vOn===true; S.cdOn=p.cdOn===true; S.vLang=['en','tl','both'].includes(p.vLang)?p.vLang:'en'; S.cdDate=/^\d{4}-\d{2}-\d{2}$/.test(p.cdDate||'')?p.cdDate:'2027-04-26'; S.cdDays=[1,2,3,4,5].includes(p.cdDays)?p.cdDays:2; S.vFold=/^\d{4}-\d{2}-\d{2}$/.test(p.vFold||'')?p.vFold:''; }catch(e){}
+if(!S.repKeep) S.repKeep='latest';
 if(S.vOn===undefined){ S.vOn=false; S.cdOn=false; S.vLang='en'; S.cdDate='2027-04-26'; S.cdDays=2; S.vFold=''; }   // the verse and the countdown are personal, so they start off; each person turns them on in Progress
 if(S.repFirst===undefined) S.repFirst=true; if(!S.theme) S.theme='auto'; if(S.haptic===undefined) S.haptic=true; S.repOnly=false;
 function applyTheme(){ const r=document.documentElement; if(S.theme==='auto') r.removeAttribute('data-theme'); else r.setAttribute('data-theme',S.theme); }
 applyTheme();
 /* loadView() runs in init, once the cards are known */
-const APP_VER='2026-12-13 · Daily Bible verse and board exam countdown (both off until you turn them on in Progress)';   // shown at the bottom of Documents, so you can tell which copy of the app you are running
+const APP_VER='2026-12-14 · Repeated questions: the latest file\'s copy takes priority (changeable under Repeated questions)';   // shown at the bottom of Documents, so you can tell which copy of the app you are running
 const VIEW_KEY='br-view';
 function loadView(){   // the last subject / topic / type you were studying
   try{ const v=JSON.parse(localStorage.getItem(VIEW_KEY)||'{}');
@@ -1010,7 +1011,7 @@ function streakInfo(){
   let best=0,run=0,prev=null; for(const k of Object.keys(LOG).filter(has).sort()){ const t=new Date(k+'T12:00:00'); run=prev&&Math.round((t-prev)/864e5)===1?run+1:1; best=Math.max(best,run); prev=t; }
   return {cur,best:Math.max(best,cur)};
 }
-const savePrefs=()=>{ try{ localStorage.setItem('br-prefs',JSON.stringify({wifiOnly:S.wifiOnly,manualWifi:S.manualWifi,shuffleC:S.shuffleC,swipe:S.swipe,fmOn:S.fmOn,rel:!!S.relOpen,newPer:S.newPer,goal:S.goal,repFirst:S.repFirst,theme:S.theme,haptic:S.haptic,vOn:S.vOn,cdOn:S.cdOn,vLang:S.vLang,cdDate:S.cdDate,cdDays:S.cdDays,vFold:S.vFold})); }catch(e){} };
+const savePrefs=()=>{ try{ localStorage.setItem('br-prefs',JSON.stringify({wifiOnly:S.wifiOnly,manualWifi:S.manualWifi,shuffleC:S.shuffleC,swipe:S.swipe,fmOn:S.fmOn,rel:!!S.relOpen,newPer:S.newPer,goal:S.goal,repFirst:S.repFirst,theme:S.theme,haptic:S.haptic,repKeep:S.repKeep,vOn:S.vOn,cdOn:S.cdOn,vLang:S.vLang,cdDate:S.cdDate,cdDays:S.cdDays,vFold:S.vFold})); }catch(e){} };
 
 /* ================= helpers ================= */
 const $ = s=>document.querySelector(s);
@@ -1782,15 +1783,38 @@ const repFirstSort=l=>S.repFirst?l.map(c=>[c,repN(c)]).sort((a,b)=>b[1]-a[1]).ma
 const repGone=g=>{ const bank=g.filter(c=>c.bank).length; return bank?g.length-bank:g.length-1; };   // a class-bank card is never removed: the sheet owns it
 const dupCount=()=>{ repEnsure(); return REP.ex.reduce((n,g)=>n+repGone(g),0); };   // the same question again
 const repWordedCount=()=>{ repEnsure(); return Math.max(0,REP.mg.reduce((n,g)=>n+repGone(g),0)-dupCount()); };   // the same question, worded a little differently
+/* Which copy of a repeated question stays: the one from the latest file you added (the default), or from the earliest (a setting under Repeated questions).
+   A file's age is when you first added it, so fixing a file and adding it again does not move it. A class-bank card always stays, because the sheet owns it. */
+let LASTSTAMP=0; const srcStamp=()=>(LASTSTAMP=Math.max(Date.now(),LASTSTAMP+1));   // files added together keep the order they were listed in
+const repAt=c=>{ const d=docs.find(x=>x.id===c.docId); return d?(+d.added||0):0; };
+const repLatest=()=>S.repKeep!=='first';
+const repBeats=(a,b)=>{ if(!!a.bank!==!!b.bank) return !!a.bank; const x=repAt(a), y=repAt(b); return repLatest()?x>y:x<y; };   // does card a's source take priority over card b's?
+function repAnsKey(card,o){ const a=(o.choices||[]).find(x=>x.k===o.answer); if(!a) return null; const t=rkT(a.t), m=(card.choices||[]).filter(x=>rkT(x.t)===t); return m.length===1?m[0].k:null; }   // the letter of the same choice in another copy (the choices may be in a different order)
+/* The copy that stays takes over what the other copy had that it lacks: ratings, star, solution, an answer key (matched by the choice's words, not its letter), a topic you moved by hand. */
+function repCarry(card,o,ownTopic){
+  if((o.attempts||0)>(card.attempts||0)){ card.sr=clone(o.sr); card.attempts=o.attempts||0; card.correct=o.correct||0; card.check=o.check||null; if(o.miss!==undefined) card.miss=o.miss; card.mod=Date.now(); }
+  if(o.star&&!card.star){ card.star=true; card.mod=Date.now(); }
+  if(!card.solution&&o.solution) card.solution=o.solution;
+  if(card.type==='mcq'&&!card.answer&&o.answer){ const k=repAnsKey(card,o); if(k){ card.answer=k; card.check=null; if(o.manual){ card.manual=true; card.ok=true; } } }
+  if(card.answer&&o.answer&&repAnsKey(card,o)!==card.answer) card.check=null;   // the two copies disagree on the key, so the old check of the old key does not apply
+  if(o.modeManual&&!card.modeManual){ card.mode=o.mode; card.modeManual=true; }
+  if(o.manual&&!ownTopic){ card.subject=o.subject; card.topic=o.topic; card.lesson=o.lesson; card.manual=true; }
+  repFrom(card,o,true);
+}
+const repKeepUi=()=>`<label class="note" style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:0 0 6px">When a question is in more than one file, keep the copy from <select data-change="repkeep"><option value="latest" ${repLatest()?'selected':''}>the latest file I added</option><option value="first" ${repLatest()?'':'selected'}>the earliest file I added</option></select></label><p class="note" style="margin:0 0 8px">The copy that stays takes over your ratings and star, and the answer key or solution if it had none. Press Recount to apply a change to files you already added. A class-bank card always stays.</p>`;
 let REPUNDO=null;
 /* Merge copies of one question into one card. The card that stays keeps the best of both: the most practised ratings, a star, the answer key and solution if only the copy had them, and the list of sources. */
 async function repMerge(level){
   repEnsure(); const groups=(level>=1?REP.mg:REP.ex).map(g=>g.slice()), u={keep:[],del:[]}; let removed=0;
-  const rank=c=>[c.bank?1:0,c.manual?1:0,c.type==='mcq'?(c.answer?1:0):1,c.solution?1:0];
+  const rank=c=>[c.type==='mcq'?(c.answer?1:0):1,c.solution?1:0,c.manual?1:0];
   for(const g of groups){
-    const sorted=g.slice().sort((a,b)=>{ const x=rank(a), y=rank(b); for(let i=0;i<x.length;i++) if(x[i]!==y[i]) return y[i]-x[i]; return (b.attempts||0)-(a.attempts||0); });
-    const keep=sorted[0], others=g.filter(c=>c!==keep&&!c.bank&&!c.fm); if(!others.length) continue;
+    const sorted=g.slice().sort((a,b)=>{ if(!!a.bank!==!!b.bank) return a.bank?-1:1; const x=repAt(a), y=repAt(b); if(x!==y) return repLatest()?y-x:x-y;   // the preferred source first, then the card with more to it
+      const r=rank(a), s=rank(b); for(let i=0;i<r.length;i++) if(r[i]!==s[i]) return s[i]-r[i]; return (b.attempts||0)-(a.attempts||0); });
+    let keep=sorted[0], ak=null;
+    if(keep.type==='mcq'&&!keep.answer){ const o=sorted.find(x=>x!==keep&&x.answer); if(o){ const k=repAnsKey(keep,o); if(k) ak={k,m:!!o.manual}; else keep=o; } }   // a copy with a key beats one without, unless the key can be carried over
+    const others=g.filter(c=>c!==keep&&!c.bank&&!c.fm); if(!others.length) continue;
     u.keep.push(clone(keep)); for(const o of others) u.del.push(clone(o));
+    if(ak){ keep.answer=ak.k; keep.check=null; if(ak.m){ keep.manual=true; keep.ok=true; } keep.mod=Date.now(); }
     const best=[keep,...others].sort((a,b)=>(b.attempts||0)-(a.attempts||0))[0];
     if(best!==keep&&(best.attempts||0)>(keep.attempts||0)){ keep.sr=clone(best.sr); keep.attempts=best.attempts||0; keep.correct=best.correct||0; keep.check=best.check||null; if(best.miss!==undefined) keep.miss=best.miss; keep.mod=Date.now(); }
     if(!keep.star&&others.some(o=>o.star)){ keep.star=true; keep.mod=Date.now(); }
@@ -1811,7 +1835,17 @@ async function repUndo(){
 }
 const dedupeCards=()=>repMerge(2);   // "Remove duplicates": the same question, in whatever order or notation
 /* a session shows a question once: of two copies, only the first one drawn is used */
-function repTake(list,n,used){ const out=[]; for(const c of list){ if(out.length>=n) break; const i=repInfo(c), sib=i&&i.sib?i.sib:[]; if(used.has(c.id)||sib.some(x=>used.has(x))) continue; out.push(c); used.add(c.id); } return out; }
+function repTake(list,n,used){
+  const out=[], byId=new Map(list.map(c=>[c.id,c]));
+  for(const c0 of list){
+    if(out.length>=n) break;
+    const i=repInfo(c0), sib=i&&i.sib?i.sib:[];
+    if(used.has(c0.id)||sib.some(x=>used.has(x))) continue;
+    let c=c0; for(const id of sib){ const s=byId.get(id); if(s&&!used.has(id)&&repBeats(s,c)) c=s; }   // of the copies on offer, show the one from the preferred source
+    out.push(c); used.add(c.id); used.add(c0.id);
+  }
+  return out;
+}
 async function saveCards(d,list){
   const old=cards.filter(c=>c.docId===d.id), norm=x=>String(x||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim().slice(0,40);
   const oldKey=new Map(old.map(c=>[cardKey(c),c])), oldId=new Map(old.map(c=>[c.id,c]));
@@ -1821,6 +1855,7 @@ async function saveCards(d,list){
   const ex=cards.filter(c=>!c.fm&&!c.gone&&String(c.front||'').trim()).map(c=>repFacts(c)), ownerRk=new Map(), tix=new Map(), cap=Math.max(60,Math.round(ex.length*0.02));
   for(const f of ex){ if(!ownerRk.has(f.rk)) ownerRk.set(f.rk,f); if(f.w.size>=2) for(const t of f.w){ let a=tix.get(t); if(!a){ a=[]; tix.set(t,a); } a.push(f); } }
   const oldRk=new Map(old.map(c=>[repKey(c),c]));
+  const sup=new Map(), taken=new Set(), winsOver=o=>!o.bank&&(repLatest()?(+d.added||0)>repAt(o):(+d.added||0)<repAt(o));   // sup: this file's question -> the other source's card it replaces
   list=list.filter(p=>{ const f=repFacts(p,me); if(mine.has(f.rk)){ skipped++; return false; } mine.add(f.rk);   // a repeat inside this file: skipped, not counted
     let o=null, reworded=false; const e=ownerRk.get(f.rk); if(e&&repPair(f,e)===2) o=e.c;
     if(!o&&f.w.size>=2){   // a reworded copy of a question another source has
@@ -1828,7 +1863,9 @@ async function saveCards(d,list){
       for(const [g,sh] of hit){ if(g.s.k===me.k||sh<Math.ceil(0.5*Math.min(f.w.size,g.w.size))) continue; if(repPair(f,g)===1){ o=g.c; reworded=true; break; } }
     }
     if(!o) return true;
-    skipped++;   // another source already has this question: keep that one, remember that this file had it too, and keep what was done with this copy
+    if(!o.fm&&taken.has(o)){ skipped++; return false; }   // an earlier question in this file already took that card's place
+    if(!o.fm&&winsOver(o)){ taken.add(o); sup.set(p,o); return true; }   // this file has priority: its copy replaces the other source's copy (below), which hands over what you did with it
+    skipped++;   // the other source has priority: keep its copy, remember that this file had it too, and keep what was done with this copy
     if(!o.fm){
       if(repAdd(o,reworded?Object.assign({w:1},me):me)) touched.add(o);
       const pv=oldKey.get(cardKey(p))||oldRk.get(f.rk);
@@ -1849,8 +1886,17 @@ async function saveCards(d,list){
       if(prev.modeManual){ card.mode=prev.mode; card.modeManual=true; }
       if(prev.rep) card.rep=prev.rep.map(x=>[...x]);
     }
+    const so=sup.get(p); if(so) repCarry(card,so,!!(p.setTopic||p.setSubject));
     cards.push(card);
   });
+  if(sup.size){   // the older copies this file replaced
+    const gone=new Set([...sup.values()].map(o=>o.id)), lost=new Map();
+    for(const o of sup.values()){ lost.set(o.docId,(lost.get(o.docId)||0)+1); await DB.del('questions',o.id); }
+    cards=cards.filter(c=>!gone.has(c.id)); ctombAdd([...gone]);
+    for(const [id,n] of lost){ const od=docs.find(x=>x.id===id); if(od){ od.count=Math.max(0,(od.count||0)-n); od.skipped=(od.skipped||0)+n; await DB.put('docs',od); } }
+  }
+  { let ch=false; for(const c of cards) if(c.docId===d.id&&CT[c.id]){ delete CT[c.id]; ch=true; } if(ch) saveCT(); }   // an id used again belongs to a live card, not a deleted one
+  REP.stamp='';
   for(const c of cards.filter(c=>c.docId===d.id)) await DB.put('questions',c);
   for(const o of touched) await DB.put('questions',o);
   gsDirty();
@@ -2620,7 +2666,7 @@ async function addFiles(list){
   for(const f of files){
     const ex=docs.find(x=>x.name===f.name&&(x.size===f.size||isLocalFile(x)));   // a text file with the same name is the newer copy of that file (e.g. with fixed topics); a scan or PDF must match in size too
     if(ex){ if(ex.size!==f.size) changed++; ex.size=f.size; ex.blob=f; ex.status='queued'; ex.error=''; again++; await DB.put('docs',ex); continue; }   // same file again: refresh it, do not make a second copy
-    const d={id:uid(),name:f.name,size:f.size,status:'queued',error:'',count:0,added:Date.now(),blob:f,text:''}; docs.push(d); await DB.put('docs',d);
+    const d={id:uid(),name:f.name,size:f.size,status:'queued',error:'',count:0,added:srcStamp(),blob:f,text:''}; docs.push(d); await DB.put('docs',d);
   }
   if(again) toast(changed?(again===1?'That file was already added, and this copy is different. Replacing its questions with this version (your progress is kept).':again+' files were already added. Replacing their questions with these versions (your progress is kept).'):(again===1?'That file is already added. Updating it instead of making a copy.':again+' files were already added. Updating them instead of making copies.'));
   render();
@@ -3961,7 +4007,7 @@ function renderLibrary(){
     <div class="controls"><label>Pages per run <select data-change="fixn">${[['3','3'],['5','5'],['10','10'],['0','All']].map(([v,l])=>`<option value="${v}" ${String(FIXN())===v?'selected':''}>${l}</option>`).join('')}</select></label><label>Key <input type="password" data-change="gkey" value="${esc(gKey())}" placeholder="Paste key" style="width:260px"></label><label>Model <input type="text" data-change="gmodel" value="${esc(gModel())}" style="width:170px"></label></div></details></div>`;
   h+='<div class="lbr">'+questionGuidePanel();
   if(dupCount()||repWordedCount()||REPUNDO) h+=`<div class="panel">${dupCount()?`<div class="note" style="margin:0 0 8px">${dupCount()} cards are the same question as another card (same wording and choices, in any order).</div><button class="btn small" data-act="dedupe">Remove ${dupCount()} duplicate cards</button> `:''}${repWordedCount()?`<div class="note" style="margin:${dupCount()?'10px':'0'} 0 8px">${repWordedCount()} more are the same question worded a little differently (same numbers, same right answer).</div><button class="btn small" data-act="repmerge">Merge ${repWordedCount()} reworded copies</button> `:''}<div class="note" style="margin:8px 0 0">One card stays and is marked Repeated. Your ratings, stars and solutions are kept on it.</div>${REPUNDO?`<button class="btn small" style="margin-top:8px" data-act="repundo">Undo the last merge (${REPUNDO.del.length} cards)</button>`:''}</div>`;
-  if(cards.some(c=>!c.fm)){ const nr=cards.filter(c=>!c.fm&&repN(c)>=2).length; h+=`<div class="panel"><b>Repeated questions</b><p class="note" style="margin:6px 0 8px">${nr?`${nr} question${nr===1?'':'s'} show${nr===1?'s':''} up in more than one of your sources. They are marked Repeated and come first in Practice.`:'No question shows up in more than one source yet.'} Repeats are counted when a file is read, so for files you added before this update press Recount.</p><button class="btn small" data-act="recount" ${S.busy?'disabled':''}>Recount from my files</button></div>`; }
+  if(cards.some(c=>!c.fm)){ const nr=cards.filter(c=>!c.fm&&repN(c)>=2).length; h+=`<div class="panel"><b>Repeated questions</b><p class="note" style="margin:6px 0 8px">${nr?`${nr} question${nr===1?'':'s'} show${nr===1?'s':''} up in more than one of your sources. They are marked Repeated and come first in Practice.`:'No question shows up in more than one source yet.'} Repeats are counted when a file is read, so for files you added before this update press Recount.</p>${repKeepUi()}<button class="btn small" data-act="recount" ${S.busy?'disabled':''}>Recount from my files</button></div>`; }
   h+=`<div class="panel">`;
   if(!docs.length) h+=`<div class="empty">Nothing added yet.</div>`;
   else h+=[...docs].sort((a,b)=>b.added-a.added).map(d=>{
@@ -4500,7 +4546,7 @@ function qzSharedClose(){
 async function qzSharedSave(){   // add the shared questions to your own library, so they join your reviews
   const sh=S.qz.shared; if(!sh||sh.status!=='ready'||sh.saved||sh.saving) return; sh.saving=true;
   try{
-    const d={id:uid(),name:'Shared quiz · '+(sh.title||new Date().toLocaleDateString()),size:0,status:'done',error:'',count:0,added:Date.now(),blob:null,text:''};
+    const d={id:uid(),name:'Shared quiz · '+(sh.title||new Date().toLocaleDateString()),size:0,status:'done',error:'',count:0,added:srcStamp(),blob:null,text:''};
     docs.push(d); await DB.put('docs',d);
     const list=sh.cards.map(c=>({type:c.type,front:c.front,choices:c.choices.map(x=>({...x})),answer:c.answer,back:c.back,answerText:c.answerText,solution:c.solution,n:c.n,hint:c.subject,setSubject:c.subject,setTopic:c.topic||undefined,setMode:c.mode}));
     await saveCards(d,list); await DB.put('docs',d); buildQueue();
@@ -5019,6 +5065,7 @@ document.addEventListener('change',async e=>{
   else if(c==='vlang'){ S.vLang=['en','tl','both'].includes(t.value)?t.value:'en'; savePrefs(); }
   else if(c==='cdDate'){ if(vcParse(t.value)!=null){ S.cdDate=t.value; savePrefs(); } else toast('That is not a date. Pick the first exam day.'); }
   else if(c==='cdDays'){ S.cdDays=[1,2,3,4,5].includes(+t.value)?+t.value:2; savePrefs(); }
+  else if(c==='repkeep'){ S.repKeep=t.value==='first'?'first':'latest'; savePrefs(); buildQueue(); toast('Saved. Press Recount to apply it to files you already added.'); }
   else if(c==='repfirst'){ S.repFirst=t.checked; savePrefs(); buildQueue(); }
   else if(c==='reponly'){ S.repOnly=t.checked; buildQueue(); }
   else if(c==='gkey'){ ls.set('br-gemini-key',t.value.trim()); toast(t.value.trim()?'Gemini key saved in this browser':'Gemini key removed'); }
